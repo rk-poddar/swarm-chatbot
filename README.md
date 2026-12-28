@@ -30,7 +30,8 @@ src/
 │   └── financial_tools.py   # Tools registered with the agents
 ├── utils/
 │   └── extract_response.py  # Extracts user-facing agent response text
-└── main.py                  # CLI entry point
+├── main.py                  # CLI entry point
+└── streamlit_app.py         # Streamlit user interface
 tests/
 ├── agents/
 │   ├── test_analysis_agent.py
@@ -42,9 +43,11 @@ tests/
 │   └── test_financial_tools.py
 ├── utils/
 │   └── test_extract_response.py
-└── test_main.py
+├── test_main.py
+└── test_streamlit_app.py
 pyrightconfig.json
 requirements.txt
+requirements-ui.txt
 ```
 
 ## Requirements
@@ -60,7 +63,7 @@ Create and activate a virtual environment, then install the dependencies:
 ```bash
 python3.15 -m venv .venv
 source .venv/bin/activate
-python3.15 -m pip install -r requirements.txt
+python3.15 -m pip install -r requirements-ui.txt
 ```
 
 Configure the model and region in `.env`. Start with the example file:
@@ -79,6 +82,17 @@ variable is unset, the defaults shown above are used. `.env` is ignored by
 Git; do not put AWS credentials or other secrets in tracked files.
 
 ## Run
+
+### Streamlit UI
+
+```bash
+streamlit run src/streamlit_app.py
+```
+
+Enter a prompt and any relevant financial figures in the form. The page shows
+the final agent response and the collaboration path.
+
+### Command line
 
 ```bash
 python src/main.py

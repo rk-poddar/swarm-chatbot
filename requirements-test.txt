@@ -1,0 +1,3 @@
+-r requirements-ui.txt
+coverage
+pytest

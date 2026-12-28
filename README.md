@@ -204,6 +204,9 @@ verify any calculated results.
 Run the local tests without making Bedrock or SerpApi requests:
 
 ```bash
-python3.15 -m pip install pytest
-PYTHONPATH=src .venv/bin/python -m pytest
+python3.15 -m pip install -r requirements-test.txt
+python build/run_tests.py
 ```
+
+The build test runner executes pytest, writes coverage data to `build/.coverage`,
+and generates an HTML report at `build/coverage_html/index.html`.

@@ -1,64 +1,103 @@
 # AgentMesh
 
-A starter multi-agent financial analysis workflow built with the
-[Strands Agents SDK](https://strandsagents.com/) and Amazon Bedrock.
+A Python multi-agent financial analysis starter built with the
+[Strands Agents SDK](https://strandsagents.com/), Amazon Bedrock, and
+Streamlit. It provides a small web UI and a command-line entry point backed
+by a three-agent Swarm.
 
-## Workflow
+## What this workspace provides
 
-The Swarm coordinates three agents:
+- A Swarm that coordinates a researcher, financial analyst, and report writer.
+- A Streamlit form for entering a request and viewing the response and agent
+  collaboration path.
+- A command-line example and an importable `run_swarm(query)` function.
+- Bedrock model ID and AWS region configuration through `.env`.
+- A focused test suite that does not invoke a live Bedrock model.
 
-1. **Researcher** gathers background information and research findings.
-2. **Analyst** evaluates the findings and identifies financial trends,
-   risks, and opportunities.
-3. **Writer** turns the research and analysis into an executive summary.
+The agents use the `us.amazon.nova-pro-v1:0` Amazon Bedrock model by default.
+
+## Agent capabilities
+
+| Agent     | Purpose |
+|-----------|---------|
+| Researcher | Gather background information and research findings for the request |
+| Analyst | Identify financial trends, risks, and opportunities from supplied findings |
+| Writer | Turn research and analysis into an executive summary |
+
+The Swarm starts with the researcher. Agents can hand off to other agents using
+the Swarm coordination tool. The actual collaboration path depends on the
+agents' decisions for each request.
+
+## Architecture
+
+The runtime flow is:
+
+1. `src/streamlit_app.py` or `src/main.py` receives a user query.
+2. `src/orchestrator/swarm.py` creates the Swarm and configures its agents,
+   handoff limit, iteration limit, and timeouts.
+3. `src/agents/` creates the researcher, analyst, and writer using the
+   configured Bedrock model.
+4. The agents can hand off the request and findings through the Swarm.
+5. `src/utils/extract_response.py` extracts user-facing text and removes
+   `<thinking>` blocks before the response is displayed.
+6. The Streamlit UI or CLI displays the response and collaboration path.
+
+```mermaid
+flowchart TD
+    U["User request"] --> I{"Interface"}
+    I -->|"Web"| S["Streamlit UI"]
+    I -->|"Terminal"| C["CLI"]
+    S --> W["Strands Swarm"]
+    C --> W
+    W --> R["Researcher"]
+    R -->|"Handoff when needed"| A["Analyst"]
+    A -->|"Handoff when needed"| X["Writer"]
+    R --> O["Display response"]
+    A --> O
+    X --> O
+```
 
 The Swarm allows up to two handoffs and three iterations, with a five-minute
-execution timeout and a one-minute timeout per agent. The final response and
-collaboration path are printed by the command-line entry point.
+execution timeout and a one-minute timeout per agent.
 
 ## Project structure
 
 ```text
-src/
-├── agents/
-│   ├── analysis_agent.py    # Analyst agent
-│   ├── research_agent.py    # Research agent
-│   └── writer_agent.py      # Report-writing agent
-├── orchestrator/
-│   └── swarm.py             # Swarm configuration
-├── tools/
-│   └── financial_tools.py   # Tools registered with the agents
-├── utils/
-│   └── extract_response.py  # Extracts user-facing agent response text
-├── main.py                  # CLI entry point
-└── streamlit_app.py         # Streamlit user interface
-tests/
-├── agents/
-│   ├── test_analysis_agent.py
-│   ├── test_research_agent.py
-│   └── test_writer_agent.py
-├── orchestrator/
-│   └── test_swarm.py
-├── tools/
-│   └── test_financial_tools.py
-├── utils/
-│   └── test_extract_response.py
-├── test_main.py
-└── test_streamlit_app.py
-pyrightconfig.json
-requirements.txt
-requirements-ui.txt
+AgentMesh/
+├── src/
+│   ├── agents/                 # Research, analysis, and writer agents
+│   ├── orchestrator/           # Strands Swarm configuration
+│   ├── tools/                  # Tools registered with the agents
+│   ├── utils/                  # Response extraction and cleanup
+│   ├── main.py                 # Command-line entry point
+│   └── streamlit_app.py        # Streamlit interface
+├── tests/
+│   ├── agents/                 # Agent configuration tests
+│   ├── orchestrator/           # Swarm configuration tests
+│   ├── tools/                  # Tool tests
+│   ├── utils/                  # Response extraction tests
+│   ├── test_main.py
+│   └── test_streamlit_app.py
+├── .env.example                # Example model and region settings
+├── requirements.txt            # Core dependencies
+├── requirements-ui.txt         # Core dependencies plus Streamlit
+└── pyrightconfig.json
 ```
 
-## Requirements
+## Prerequisites
 
 - Python 3.10 or later
-- AWS credentials configured through the standard Boto3 credential chain
-- Access to the configured Amazon Bedrock model
+- AWS credentials configured for Boto3
+- Permission to invoke the configured Amazon Bedrock model in the selected
+  region
 
-## Setup
+Boto3 uses the standard AWS credential provider chain. If using AWS CLI login,
+authenticate with `aws login` before running the app.
 
-Create and activate a virtual environment, then install the dependencies:
+## Installation
+
+From the workspace root, create a virtual environment using a compatible
+Python interpreter and install the UI requirements:
 
 ```bash
 python3.15 -m venv .venv
@@ -66,58 +105,67 @@ source .venv/bin/activate
 python3.15 -m pip install -r requirements-ui.txt
 ```
 
-Configure the model and region in `.env`. Start with the example file:
+`requirements-ui.txt` includes the core requirements and Streamlit. If your
+compatible interpreter uses a different command, replace `python3.15` with
+that command.
+
+## Environment configuration
+
+Copy the example file to `.env` in the workspace root:
 
 ```bash
 cp .env.example .env
 ```
+
+Set the Bedrock model ID and region:
 
 ```dotenv
 BEDROCK_MODEL_ID=us.amazon.nova-pro-v1:0
 AWS_DEFAULT_REGION=us-east-1
 ```
 
-Each agent loads these values from `.env` when it is created. If either
-variable is unset, the defaults shown above are used. `.env` is ignored by
-Git; do not put AWS credentials or other secrets in tracked files.
+Both settings are optional; the values above are used by default. `.env` is
+ignored by Git. Do not commit credentials, access keys, or other secrets.
 
-## Run
-
-### Streamlit UI
+## Run the Streamlit UI
 
 ```bash
 streamlit run src/streamlit_app.py
 ```
 
-Enter a prompt and any relevant financial figures in the form. The page shows
-the final agent response and the collaboration path.
+Enter a request and any financial figures to analyze. The page displays the
+latest agent response and the collaboration path. The current UI does not
+persist conversations between sessions.
 
-### Command line
+## Run the command-line example
 
 ```bash
 python src/main.py
 ```
 
-The entry point submits a sample Q3 financial-performance request. To submit a
-different request from the project root:
+The script submits a sample Q2/Q3 comparison. To submit a custom query from the
+project root:
 
 ```bash
-PYTHONPATH=src python -c "from main import run_swarm; run_swarm('Analyze annual revenue trends')"
+PYTHONPATH=src python -c "from main import run_swarm; run_swarm('Compare these financial results: ...')"
 ```
 
 ## Tools status
 
-The agents register their tools from `src/tools/financial_tools.py`. Those
-functions currently provide placeholder responses; web search, knowledge-base
-access, financial calculations, editing, and formatting are not implemented
-yet. Replace the placeholder logic before relying on the workflow for real
-research or financial analysis.
+The agents register the tools in `src/tools/financial_tools.py`. They are
+currently placeholders: web search and knowledge-base lookup are not
+connected, financial analysis tools do not calculate metrics, and the writer
+tools currently pass text through. Supply the data in your prompt and treat
+responses as a starter workflow until these tools are implemented.
 
 ## Tests
 
-Run the local tests without invoking a live Bedrock model:
+Install pytest if it is not already available, then run the suite:
 
 ```bash
 python3.15 -m pip install pytest
 PYTHONPATH=src .venv/bin/python -m pytest
 ```
+
+The tests cover agent configuration, Swarm setup, tool placeholders, response
+cleanup, CLI behavior, and Streamlit startup. They do not make Bedrock requests.

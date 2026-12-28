@@ -14,4 +14,5 @@ def create_swarm() -> Swarm:
         max_iterations=3,
         execution_timeout=300.0,
         node_timeout=60.0,
+        entry_point=research_agent(),
     )

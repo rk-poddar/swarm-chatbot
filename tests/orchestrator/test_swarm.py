@@ -24,4 +24,5 @@ def test_create_swarm_registers_agents_and_execution_limits() -> None:
         max_iterations=3,
         execution_timeout=300.0,
         node_timeout=60.0,
+        entry_point=agents[0],
     )

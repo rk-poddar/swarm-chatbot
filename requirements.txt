@@ -2,3 +2,4 @@ python-dotenv
 boto3
 botocore[crt]
 strands-agents>=1.71.0
+serpapi

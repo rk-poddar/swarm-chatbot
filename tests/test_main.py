@@ -13,20 +13,26 @@ import main
 def test_run_swarm_prints_response_and_collaboration_path() -> None:
     result = SimpleNamespace(
         results={
-            "researcher": SimpleNamespace(
+            "coordinator": SimpleNamespace(
                 result=SimpleNamespace(
-                    message={"content": [{"text": "Research notes"}]}
+                    message={"content": [{"text": "Routing request"}]}
                 )
             ),
             "analyst": SimpleNamespace(
+                result=SimpleNamespace(
+                    message={"content": [{"text": "Financial findings"}]}
+                )
+            ),
+            "summarization": SimpleNamespace(
                 result=SimpleNamespace(
                     message={"content": [{"text": "Executive summary"}]}
                 )
             ),
         },
         node_history=[
-            SimpleNamespace(node_id="researcher"),
+            SimpleNamespace(node_id="coordinator"),
             SimpleNamespace(node_id="analyst"),
+            SimpleNamespace(node_id="summarization"),
         ],
     )
     swarm = Mock(return_value=result)
@@ -39,4 +45,4 @@ def test_run_swarm_prints_response_and_collaboration_path() -> None:
     assert returned is result
     swarm.assert_called_once_with("Analyze Q3 performance")
     assert "Final result: Executive summary" in output.getvalue()
-    assert "['researcher', 'analyst']" in output.getvalue()
+    assert "['coordinator', 'analyst', 'summarization']" in output.getvalue()

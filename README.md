@@ -1,86 +1,131 @@
 # AgentMesh
 
-A Python multi-agent financial analysis starter built with the
-[Strands Agents SDK](https://strandsagents.com/), Amazon Bedrock, and
-Streamlit. It provides a small web UI and a command-line entry point backed
-by a three-agent Swarm.
+A multi-agent assistant built with the Strands Agents SDK, Amazon Bedrock,
+Streamlit, and SerpApi. A Swarm coordinator routes requests to the appropriate
+specialist and can hand work between agents.
 
 ## What this workspace provides
 
-- A Swarm that coordinates a researcher, financial analyst, and report writer.
-- A Streamlit form for entering a request and viewing the response and agent
-  collaboration path.
+- Ten general-purpose specialists: summarization, Maithili translation,
+  grammar checking, fitness guidance, code explanation, coding, question
+  generation, JSON generation, trip planning, and web search.
+- A financial analyst for interpreting supplied financial data.
+- A Swarm coordinator that routes requests and supports multi-agent handoffs.
+- A Streamlit chat UI with automatic routing or a preferred specialist.
 - A command-line example and an importable `run_swarm(query)` function.
-- Bedrock model ID and AWS region configuration through `.env`.
-- A focused test suite that does not invoke a live Bedrock model.
 
-The agents use the `us.amazon.nova-pro-v1:0` Amazon Bedrock model by default.
+The agents use `us.amazon.nova-pro-v1:0` by default.
 
 ## Agent capabilities
 
-| Agent     | Purpose |
-|-----------|---------|
-| Researcher | Gather background information and research findings for the request |
-| Analyst | Identify financial trends, risks, and opportunities from supplied findings |
-| Writer | Turn research and analysis into an executive summary |
+| Agent | Purpose |
+|---|---|
+| Coordinator | Routes user requests to the best specialist |
+| Summarization | Summarizes supplied text and writes executive-ready reports |
+| Translation | Translates English into Maithili |
+| Grammar checker | Corrects grammar, spelling, and punctuation |
+| Fitness advisor | Gives general fitness and workout guidance |
+| Code explainer | Explains supplied code and execution flow |
+| Coding assistant | Writes, debugs, and improves code |
+| Question generator | Creates quizzes, interview questions, and exercises |
+| JSON generator | Converts requirements into valid JSON |
+| Trip planner | Creates itineraries and budget guidance |
+| Web search | Searches current information with SerpApi and returns sources |
+| Financial analyst | Identifies financial trends, risks, and opportunities |
 
-The Swarm starts with the researcher. Agents can hand off to other agents using
-the Swarm coordination tool. The actual collaboration path depends on the
-agents' decisions for each request.
+For financial requests, the coordinator can use web search when current
+information is needed, route findings to the financial analyst, and send the
+analysis to summarization for an executive-ready response.
+
+## Prompt behavior
+
+The agents use explicit role, task, and output instructions to keep responses
+focused and reliable:
+
+- Current facts such as weather, exchange rates, market prices, schedules, and
+  availability are routed through web search instead of being answered from
+  memory.
+- Web-search responses include the date, location or market, exact unit, and
+  source links when available.
+- Conflicting sources are presented as conflicts instead of selecting one
+  value without explanation.
+- Missing or uncertain current facts are labeled as unverified rather than
+  guessed.
+- Summaries preserve supplied context and separate it from verified current
+  facts.
+- Specialist responses follow structured formats and do not expose internal
+  reasoning or `<thinking>` tags.
 
 ## Architecture
 
-The runtime flow is:
-
-1. `src/streamlit_app.py` or `src/main.py` receives a user query.
-2. `src/orchestrator/swarm.py` creates the Swarm and configures its agents,
-   handoff limit, iteration limit, and timeouts.
-3. `src/agents/` creates the researcher, analyst, and writer using the
-   configured Bedrock model.
-4. The agents can hand off the request and findings through the Swarm.
-5. `src/utils/extract_response.py` extracts user-facing text and removes
-   `<thinking>` blocks before the response is displayed.
-6. The Streamlit UI or CLI displays the response and collaboration path.
+1. `src/streamlit_app.py` or `src/main.py` receives the request and sends it
+   to the Swarm.
+2. `src/orchestrator/swarm.py` creates the Swarm, registers all specialist
+   agents, and uses the coordinator as the entry point.
+3. The coordinator identifies the required capability and hands the request to
+   the appropriate specialist with a focused task.
+4. Current-fact requests are routed to the web-search specialist. It calls
+   `src/tools/search_google_ai_mode.py`, verifies the requested date, unit,
+   location or market, and returns source links.
+5. Multi-step requests can continue through specialists:
+   - Financial analysis: web search → analyst → summarization
+   - Current-fact summary: web search → summarization
+   - Other requests: coordinator → the most suitable specialist
+6. `src/utils/extract_response.py` reads the final agent result and removes
+   `<thinking>` blocks before the interface displays it.
+7. The Streamlit UI displays the response and collaboration path; the CLI
+   prints the response and path.
 
 ```mermaid
 flowchart TD
     U["User request"] --> I{"Interface"}
-    I -->|"Web"| S["Streamlit UI"]
-    I -->|"Terminal"| C["CLI"]
-    S --> W["Strands Swarm"]
-    C --> W
-    W --> R["Researcher"]
-    R -->|"Handoff when needed"| A["Analyst"]
-    A -->|"Handoff when needed"| X["Writer"]
-    R --> O["Display response"]
-    A --> O
-    X --> O
+    I -->|"Web"| ST["Streamlit chat"]
+    I -->|"Terminal"| CLI["CLI"]
+    ST --> CO["Coordinator"]
+    CLI --> CO
+
+    CO -->|"Simple task"| SP["Specialist agent"]
+    CO -->|"Current external facts"| WS["Web search"]
+    CO -->|"Financial analysis"| AN["Financial analyst"]
+
+    WS -->|"Verified facts + sources"| SUM["Summarization"]
+    WS -->|"Financial findings"| AN
+    AN -->|"Executive report requested"| SUM
+    SP -->|"Optional further handoff"| CO
+    SUM --> R["Final user-facing response"]
+    SP --> R
+    AN --> R
+    WS --> R
+
+    R --> EX["Extract response"]
+    EX --> OUT["Display response + agent path"]
 ```
 
-The Swarm allows up to two handoffs and three iterations, with a five-minute
-execution timeout and a one-minute timeout per agent.
+The Swarm allows up to six handoffs and eight iterations, with a five-minute
+execution timeout and a one-minute timeout per agent. The specialists used
+depend on the request and the coordinator's routing.
 
 ## Project structure
 
 ```text
 AgentMesh/
 ├── src/
-│   ├── agents/                 # Research, analysis, and writer agents
-│   ├── orchestrator/           # Strands Swarm configuration
-│   ├── tools/                  # Tools registered with the agents
+│   ├── agents/                 # Coordinator and specialist factories
+│   ├── orchestrator/           # Swarm configuration
+│   ├── tools/                  # Financial and SerpApi tools
 │   ├── utils/                  # Response extraction and cleanup
 │   ├── main.py                 # Command-line entry point
-│   └── streamlit_app.py        # Streamlit interface
+│   └── streamlit_app.py        # Chat UI
 ├── tests/
-│   ├── agents/                 # Agent configuration tests
-│   ├── orchestrator/           # Swarm configuration tests
-│   ├── tools/                  # Tool tests
-│   ├── utils/                  # Response extraction tests
+│   ├── agents/
+│   ├── orchestrator/
+│   ├── tools/
+│   ├── utils/
 │   ├── test_main.py
 │   └── test_streamlit_app.py
-├── .env.example                # Example model and region settings
-├── requirements.txt            # Core dependencies
-├── requirements-ui.txt         # Core dependencies plus Streamlit
+├── .env.example
+├── requirements.txt
+├── requirements-ui.txt
 └── pyrightconfig.json
 ```
 
@@ -88,16 +133,15 @@ AgentMesh/
 
 - Python 3.10 or later
 - AWS credentials configured for Boto3
-- Permission to invoke the configured Amazon Bedrock model in the selected
-  region
+- Permission to invoke the configured Bedrock model in the selected region
+- A SerpApi key to use web search
 
-Boto3 uses the standard AWS credential provider chain. If using AWS CLI login,
-authenticate with `aws login` before running the app.
+If you authenticate with AWS CLI login, run `aws login` before launching the
+application.
 
 ## Installation
 
-From the workspace root, create a virtual environment using a compatible
-Python interpreter and install the UI requirements:
+From the project root:
 
 ```bash
 python3.15 -m venv .venv
@@ -105,37 +149,37 @@ source .venv/bin/activate
 python3.15 -m pip install -r requirements-ui.txt
 ```
 
-`requirements-ui.txt` includes the core requirements and Streamlit. If your
-compatible interpreter uses a different command, replace `python3.15` with
-that command.
+Replace `python3.15` with the command for your compatible Python interpreter
+if needed. `requirements-ui.txt` installs the core dependencies and Streamlit.
 
 ## Environment configuration
 
-Copy the example file to `.env` in the workspace root:
+Copy the example file to `.env`:
 
 ```bash
 cp .env.example .env
 ```
 
-Set the Bedrock model ID and region:
+Configure the model, region, and SerpApi key:
 
 ```dotenv
 BEDROCK_MODEL_ID=us.amazon.nova-pro-v1:0
 AWS_DEFAULT_REGION=us-east-1
+SERPAPI_KEY=your-serpapi-api-key
 ```
 
-Both settings are optional; the values above are used by default. `.env` is
-ignored by Git. Do not commit credentials, access keys, or other secrets.
+Model ID and region default to the values above. `SERPAPI_KEY` is only needed
+when a request uses web search. `.env` is ignored by Git; do not commit secrets.
 
-## Run the Streamlit UI
+## Run the Streamlit chat
 
 ```bash
 streamlit run src/streamlit_app.py
 ```
 
-Enter a request and any financial figures to analyze. The page displays the
-latest agent response and the collaboration path. The current UI does not
-persist conversations between sessions.
+Choose **Automatic (Swarm)** or a preferred specialist, then enter a message.
+Conversation messages are kept in Streamlit session state and are not saved to
+a database.
 
 ## Run the command-line example
 
@@ -143,29 +187,23 @@ persist conversations between sessions.
 python src/main.py
 ```
 
-The script submits a sample Q2/Q3 comparison. To submit a custom query from the
-project root:
+To submit a custom query from the project root:
 
 ```bash
-PYTHONPATH=src python -c "from main import run_swarm; run_swarm('Compare these financial results: ...')"
+PYTHONPATH=src python -c "from main import run_swarm; run_swarm('Explain retrieval-augmented generation and include current sources.')"
 ```
 
-## Tools status
+## Tool status
 
-The agents register the tools in `src/tools/financial_tools.py`. They are
-currently placeholders: web search and knowledge-base lookup are not
-connected, financial analysis tools do not calculate metrics, and the writer
-tools currently pass text through. Supply the data in your prompt and treat
-responses as a starter workflow until these tools are implemented.
+SerpApi web search is implemented and requires `SERPAPI_KEY`. Financial
+calculation tools remain placeholders; provide figures in the prompt and
+verify any calculated results.
 
 ## Tests
 
-Install pytest if it is not already available, then run the suite:
+Run the local tests without making Bedrock or SerpApi requests:
 
 ```bash
 python3.15 -m pip install pytest
 PYTHONPATH=src .venv/bin/python -m pytest
 ```
-
-The tests cover agent configuration, Swarm setup, tool placeholders, response
-cleanup, CLI behavior, and Streamlit startup. They do not make Bedrock requests.

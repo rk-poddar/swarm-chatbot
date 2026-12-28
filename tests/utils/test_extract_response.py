@@ -25,24 +25,24 @@ def test_extract_response_returns_nonempty_text_blocks() -> None:
 def test_extract_response_uses_last_agent_result_in_swarm() -> None:
     result = SimpleNamespace(
         results={
-            "researcher": SimpleNamespace(
+            "coordinator": SimpleNamespace(
                 result=SimpleNamespace(
-                    message={"content": [{"text": "Research notes"}]}
+                    message={"content": [{"text": "Routing request"}]}
                 )
             ),
-            "analyst": SimpleNamespace(
+            "summarization": SimpleNamespace(
                 result=SimpleNamespace(
-                    message={"content": [{"text": "Analysis"}]}
+                    message={"content": [{"text": "Final summary"}]}
                 )
             ),
         },
         node_history=[
-            SimpleNamespace(node_id="researcher"),
-            SimpleNamespace(node_id="analyst"),
+            SimpleNamespace(node_id="coordinator"),
+            SimpleNamespace(node_id="summarization"),
         ],
     )
 
-    assert extract_response(result) == "Analysis"
+    assert extract_response(result) == "Final summary"
 
 
 def test_extract_response_removes_thinking_block() -> None:

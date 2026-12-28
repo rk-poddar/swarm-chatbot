@@ -1,4 +1,4 @@
-# AgentMesh
+# Swarm Chatbot
 
 A multi-agent assistant built with the Strands Agents SDK, Amazon Bedrock,
 Streamlit, and SerpApi. A Swarm coordinator routes requests to the appropriate
